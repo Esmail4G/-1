@@ -27,7 +27,6 @@ jobs:
         run: |
           mkdir -p _build_source
           unzip -q AlMosafirYemeni_ReverseJourney_GitHubBundle.zip -d _build_source
-          PROJECT_DIR="_build_source/AlMosafirYemani_Cinematic_ReverseJourney"
           PROJECT_DIR="_build_source/AlMosafirYemeni_Cinematic_ReverseJourney"
           test -f "$PROJECT_DIR/package.json"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
@@ -53,6 +52,22 @@ jobs:
       - name: Download real video footage
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm run media:download
+
+      - name: Fix app screenshot dimensions before compositing
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("scripts/composite-phone.py")
+          source = p.read_text()
+          marker = "    if login is None or results is None:\\n        raise RuntimeError('Could not read one of the supplied app screens')\\n"
+          if marker not in source:
+              raise SystemExit("Expected screenshot-loading block not found; refusing unsafe patch")
+          replacement = marker + """\\n    # The supplied real screenshots are 500x1069 and 500x1058.\\n    # Normalize them to identical geometry before OpenCV cross-fading.\\n    if results.shape[:2] != login.shape[:2]:\\n        results = cv2.resize(results, (login.shape[1], login.shape[0]), interpolation=cv2.INTER_AREA)\\n    if results.shape[2:] != login.shape[2:]:\\n        raise RuntimeError(f'App screenshots have incompatible color channels: {login.shape} vs {results.shape}')\\n"""
+          source = source.replace(marker, replacement, 1)
+          p.write_text(source)
+          print("Patched screenshot crossfade dimensions:", p)
+          PY
 
       - name: Prepare media composites
         working-directory: ${{ env.PROJECT_DIR }}
