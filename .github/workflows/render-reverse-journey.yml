@@ -1,0 +1,95 @@
+name: Render AlMosafir Yemeni — Reverse Journey
+
+on:
+  push:
+    paths:
+      - "AlMosafirYemeni_ReverseJourney_GitHubBundle.zip"
+      - ".github/workflows/render-reverse-journey.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    if: ${{ hashFiles('AlMosafirYemeni_ReverseJourney_GitHubBundle.zip') != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate source archive
+        run: |
+          test -s AlMosafirYemeni_ReverseJourney_GitHubBundle.zip
+          unzip -t AlMosafirYemeni_ReverseJourney_GitHubBundle.zip
+
+      - name: Extract Remotion project
+        run: |
+          mkdir -p _build_source
+          unzip -q AlMosafirYemeni_ReverseJourney_GitHubBundle.zip -d _build_source
+          PROJECT_DIR="$(find _build_source -type f -name package.json -print -quit | xargs dirname)"
+          test -n "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Remotion project: $PROJECT_DIR"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: _build_source/AlMosafirYemeni_Cinematic_ReverseJourney/package.json
+
+      - name: Install media and Arabic font dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-opencv fonts-noto-core
+
+      - name: Install Remotion dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm install --no-audit --no-fund
+
+      - name: Ensure Remotion browser
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npx remotion browser ensure
+
+      - name: Download licensed real video footage
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run media:download
+
+      - name: Prepare reverse motion and real app-screen composite
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          export PATH="/usr/bin:$PATH"
+          npm run media:prepare
+
+      - name: Render 42-second vertical film
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run render
+
+      - name: Verify video properties
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          VIDEO="out/AlMosafirYemeni_ReverseJourney_42s_1080x1920.mp4"
+          test -s "$VIDEO"
+          ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate -show_entries format=duration -of json "$VIDEO" > video-check.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("video-check.json"))
+          v = next(s for s in d["streams"] if s.get("codec_name") == "h264")
+          duration = float(d["format"]["duration"])
+          assert (v["width"], v["height"]) == (1080, 1920), v
+          assert v["avg_frame_rate"] == "30/1", v
+          assert abs(duration - 42.0) < 0.15, duration
+          assert not any(s.get("codec_type") == "audio" for s in d["streams"]), "Audio must remain empty for owner voice-over"
+          print(f"Verified: {duration:.3f}s | 1080x1920 | 30 FPS | silent MP4")
+          PY
+
+      - name: Upload final MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlMosafirYemeni-42s-MP4
+          path: ${{ env.PROJECT_DIR }}/out/AlMosafirYemeni_ReverseJourney_42s_1080x1920.mp4
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
