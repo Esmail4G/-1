@@ -69,7 +69,7 @@ jobs:
               "    if results.shape[2:] != login.shape[2:]:",
               "        raise RuntimeError(f'App screenshots have incompatible color channels: {login.shape} vs {results.shape}')",
           ]
-          patch = "\\n".join(patch_lines) + "\\n\\n"
+          patch = "\n".join(patch_lines) + "\n\n"
           if needle not in source:
               raise SystemExit("Expected output-size marker not found; refusing unsafe patch")
           if "Normalize the supplied app screenshots before the crossfade." not in source:
