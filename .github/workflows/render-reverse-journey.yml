@@ -111,4 +111,4 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/out/AlMosafirYemeni_ReverseJourney_42s_1080x1920.mp4
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 3
